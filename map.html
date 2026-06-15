@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>INDIA — Line Map (66°E–90°E, 5°N–25°N)</title>
+<style>
+  :root{
+    --w:1200px;
+    --h:900px;
+    --stroke:1px;
+    --thin:0.8px;
+    --dark:#000;
+    --font-family: "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+  }
+
+  body{
+    background: #fff;
+    margin: 18px;
+    color: var(--dark);
+    font-family: var(--font-family);
+  }
+
+  .figure {
+    width: var(--w);
+    max-width: 100%;
+    margin: 0 auto;
+  }
+
+  svg{
+    display:block;
+    width:100%;
+    height:auto;
+    background: white;
+  }
+
+  /* Map styling */
+  .coastline, .india-boundary {
+    fill: none;
+    stroke: var(--dark);
+    stroke-width: 1;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .border-rect{
+    fill: none;
+    stroke: var(--dark);
+    stroke-width: 1.2;
+  }
+
+  .axis-line {
+    stroke: var(--dark);
+    stroke-width: 0.8;
+  }
+
+  .tick {
+    stroke: var(--dark);
+    stroke-width: 0.8;
+  }
+
+  .tick-label {
+    font-size: 14px;
+    font-family: var(--font-family);
+    dominant-baseline: middle;
+    fill: var(--dark);
+  }
+
+  .title {
+    font-weight: 700;
+    font-size: 28px;
+    font-family: var(--font-family);
+    text-anchor: middle;
+  }
+
+  .place-label {
+    font-size: 12px;
+    font-family: var(--font-family);
+    dominant-baseline: middle;
+    fill: var(--dark);
+  }
+
+  .sea-label {
+    font-size: 14px;
+    font-family: var(--font-family);
+    font-style: normal;
+    fill: var(--dark);
+  }
+
+  .city-dot {
+    fill: var(--dark);
+    stroke: none;
+  }
+
+  .ts-dot {
+    fill: var(--dark);
+    stroke: none;
+  }
+
+  /* Touch-ups for rendering crisp lines on high-dpi */
+  shape-rendering: geometricPrecision;
+  text-rendering: geometricPrecision;
+</style>
+</head>
+<body>
+<div class="figure" aria-label="Line map of India 66 to 90E, 5 to 25N">
+  <!-- SVG viewport: we will use JS to place shapes by lon/lat -->
+  <svg id="map" viewBox="0 0 1200 900" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="titleID">
+    <title id="titleID">INDIA — Map 66°E to 90°E, 5°N to 25°N</title>
+
+    <!-- Outer rectangular border -->
+    <rect id="border" class="border-rect" x="40" y="60" width="1120" height="780" rx="0" ry="0" />
+
+    <!-- Title -->
+    <text x="600" y="38" class="title">INDIA</text>
+
+    <!-- Groups for map elements -->
+    <g id="map-content" transform="translate(0,0)"></g>
+
+    <!-- Axis ticks and labels: left (lat) and bottom (lon) drawn by JS -->
+    <g id="axis-lat"></g>
+    <g id="axis-lon"></g>
+
+    <!-- Region labels -->
+    <text id="arabian" x="180" y="420" class="sea-label">Arabian Sea</text>
+    <text id="bay" x="980" y="420" class="sea-label" text-anchor="end">Bay of Bengal</text>
+
+  </svg>
+</div>
+
+<script>
+(function(){
+  // Map canvas inside the border rectangle:
+  const svg = document.getElementById('map');
+  const content = document.getElementById('map-content');
+
+  // Geographic extent requested:
+  const lonMin = 66.0, lonMax = 90.0;
+  const latMin = 5.0,  latMax = 25.0;
+
+  // Pixel area inside border (match rect x,y,width,height)
+  const px = { x: 40, y: 60, w: 1120, h: 780 };
+
+  // Convert lon,lat to SVG coordinates (equirectangular / linear)
+  function proj(lon, lat){
+    const x = px.x + ((lon - lonMin) / (lonMax - lonMin)) * px.w;
+    // SVG y increases downward, lat should increase upward -> invert
+    const y = px.y + ((latMax - lat) / (latMax - latMin)) * px.h;
+    return [x, y];
+  }
+
+  // Simple, schematic coastline/political outline polygon(s)
+  // NOTE: These are simplified coordinates (lon,lat) chosen for a clean,
+  // academic line-art figure — not a high-precision nautical coastline.
+  // Points trace a continuous outline roughly following India's outer boundary
+  // including the northern extension to include Jammu & Kashmir / Ladakh / PoK.
+  const indiaOutline = [
+    // Start SW of Gujarat coast and trace CCW around India to northernmost tip then back
+    [66.0, 7.5],   // left frame near coast (approx)
+    [66.7, 8.5],
+    [67.5, 9.5],
+    [68.4, 11.0],
+    [69.0, 12.6],
+    [69.5, 13.8],
+    [70.0, 15.0],
+    [70.8, 16.7],
+    [71.5, 18.5],
+    [71.1, 19.6],
+    [71.5, 20.9],
+    [72.9, 22.6],
+    [74.2, 23.5],
+    [75.8, 24.6], // north-eastern crest (approx near India-Bangladesh border)
+    [77.8, 24.8],
+    [79.8, 24.6],
+    [81.4, 24.2],
+    [82.8, 23.6],
+    [84.0, 23.0],
+    [86.0, 22.0],
+    [88.0, 20.5],
+    [89.2, 19.0],
+    [89.0, 17.5],
+    [88.2, 16.0],
+    [87.0, 15.0],
+    [85.0, 14.0],
+    [83.2, 13.0],
+    [81.0, 12.2],
+    [79.0, 11.4],
+    [77.2, 10.5],
+    [75.8, 9.7],
+    [74.0, 9.0],
+    [72.8, 8.5],
+    [71.8, 8.0],
+    [71.0, 7.6],
+    [70.2, 7.4],
+    [69.0, 7.2],
+    [67.8, 7.8],
+    [66.9, 7.9],
+    [66.4, 7.4],
+    [66.0, 7.5]  // close
+  ];
+
+  // Add a simplified western peninsula indent (to look more like India's west coast)
+  const westPeninsula = [
+    [72.0, 20.5], [72.2, 19.5], [72.8, 18.3], [73.5, 17.5], [74.0, 16.8],
+    [74.5, 15.9], [74.7, 15.0], [74.9, 14.0], [75.1, 13.0], [75.2, 12.0],
+  ];
+
+  // Create a path string from lon/lat arrays
+  function pathFromCoords(coords){
+    return coords.map((ll,i)=>{
+      const [x,y] = proj(ll[0], ll[1]);
+      return (i===0? 'M ': 'L ') + x.toFixed(2) + ' ' + y.toFixed(2);
+    }).join(' ') + ' Z';
+  }
+
+  // Draw India outline
+  const indiaPath = document.createElementNS('http://www.w3.org/2000/svg','path');
+  indiaPath.setAttribute('d', pathFromCoords(indiaOutline));
+  indiaPath.setAttribute('class','coastline india-boundary');
+  indiaPath.setAttribute('id','india-outline');
+  indiaPath.setAttribute('vector-effect','non-scaling-stroke');
+  content.appendChild(indiaPath);
+
+  // Add a gentle inner stroke to suggest peninsular shape (thin)
+  // (optional — still black line-art)
+  const peninsulaPath = document.createElementNS('http://www.w3.org/2000/svg','path');
+  peninsulaPath.setAttribute('d', pathFromCoords([
+    [72.0, 20.5], [71.8, 19.7], [71.6, 18.5], [71.8, 17.2], [72.5, 16.0],
+    [73.2, 15.0], [74.2, 14.2], [75.0, 13.5], [76.0, 13.0]
+  ]));
+  peninsulaPath.setAttribute('class','coastline');
+  peninsulaPath.setAttribute('stroke-width','0.9');
+  peninsulaPath.setAttribute('vector-effect','non-scaling-stroke');
+  content.appendChild(peninsulaPath);
+
+  // Optional: add a simplified Pakistan coastline outline (light; not filled)
+  const pakOutline = [
+    [66.5, 24.8], [66.0, 23.0], [66.2, 21.0], [66.6, 19.0],
+    [67.0, 17.5], [67.8, 16.0], [68.8, 14.4], [70.2, 13.1], [71.0, 12.0],
+    [71.8, 11.0], [72.8, 10.0], [73.5, 9.4], [74.0, 8.9]
+  ];
+  const pakPath = document.createElementNS('http://www.w3.org/2000/svg','path');
+  pakPath.setAttribute('d', pathFromCoords(pakOutline));
+  pakPath.setAttribute('class','coastline');
+  pakPath.setAttribute('stroke-width','0.9');
+  pakPath.setAttribute('vector-effect','non-scaling-stroke');
+  // keep it behind India's path
+  pakPath.setAttribute('opacity','0.9');
+  content.appendChild(pakPath);
+
+  // Major coastal cities (small black filled dots) and labels
+  const cities = [
+    { code:'MUM', lat:19.08, lon:72.88 },
+    { code:'GOA', lat:15.49, lon:73.83 },
+    { code:'CHN', lat:13.08, lon:80.27 }
+  ];
+
+  cities.forEach(c => {
+    const [x,y] = proj(c.lon, c.lat);
+    // dot
+    const dot = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dot.setAttribute('cx', x.toFixed(2));
+    dot.setAttribute('cy', y.toFixed(2));
+    dot.setAttribute('r', 4); // small dot
+    dot.setAttribute('class','city-dot');
+    content.appendChild(dot);
+    // label (slightly offset to the right/up)
+    const lab = document.createElementNS('http://www.w3.org/2000/svg','text');
+    lab.setAttribute('x', (x + 8).toFixed(2));
+    lab.setAttribute('y', (y + 2).toFixed(2));
+    lab.setAttribute('class','place-label');
+    lab.textContent = c.code;
+    content.appendChild(lab);
+  });
+
+  // Two larger filled black circles offshore in the Arabian Sea with labels TS1 and TS2
+  const ts = [
+    { code:'TS1', lat:16.7, lon:70.8, r:7 },
+    { code:'TS2', lat:15.3, lon:71.5, r:7.5 }
+  ];
+
+  ts.forEach(t => {
+    const [x,y] = proj(t.lon, t.lat);
+    const dot = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dot.setAttribute('cx', x.toFixed(2));
+    dot.setAttribute('cy', y.toFixed(2));
+    dot.setAttribute('r', t.r);
+    dot.setAttribute('class','ts-dot');
+    content.appendChild(dot);
+    const lab = document.createElementNS('http://www.w3.org/2000/svg','text');
+    lab.setAttribute('x', (x + t.r + 8).toFixed(2));
+    lab.setAttribute('y', (y + 3).toFixed(2));
+    lab.setAttribute('class','place-label');
+    lab.textContent = t.code;
+    content.appendChild(lab);
+  });
+
+  // Axis ticks and labels
+  const latTicks = [5,10,15,20,25];
+  const lonTicks = [70,75,80,85,90];
+
+  const axisLatGroup = document.getElementById('axis-lat');
+  const axisLonGroup = document.getElementById('axis-lon');
+
+  // left ticks (along left side of rectangle) with labels (latitude)
+  latTicks.forEach(lat => {
+    const [x0,y] = proj(lonMin, lat);
+    // tick mark: small horizontal across border
+    const xTickInside = px.x - 6;
+    const xTickOutside = px.x;
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1', xTickInside.toFixed(2));
+    line.setAttribute('y1', y.toFixed(2));
+    line.setAttribute('x2', xTickOutside.toFixed(2));
+    line.setAttribute('y2', y.toFixed(2));
+    line.setAttribute('class','tick');
+    axisLatGroup.appendChild(line);
+    // label left of tick
+    const label = document.createElementNS('http://www.w3.org/2000/svg','text');
+    label.setAttribute('x', (xTickInside - 10).toFixed(2));
+    label.setAttribute('y', y.toFixed(2));
+    label.setAttribute('class','tick-label');
+    label.setAttribute('text-anchor','end');
+    label.textContent = lat + '°N';
+    axisLatGroup.appendChild(label);
+  });
+
+  // bottom ticks (along bottom of rectangle) with labels (longitude)
+  lonTicks.forEach(lon => {
+    const [x,y0] = proj(lon, latMin);
+    const yTickInside = px.y + px.h;
+    const yTickOutside = yTickInside + 6;
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1', x.toFixed(2));
+    line.setAttribute('y1', yTickInside.toFixed(2));
+    line.setAttribute('x2', x.toFixed(2));
+    line.setAttribute('y2', yTickOutside.toFixed(2));
+    line.setAttribute('class','tick');
+    axisLonGroup.appendChild(line);
+    // label under tick
+    const label = document.createElementNS('http://www.w3.org/2000/svg','text');
+    label.setAttribute('x', x.toFixed(2));
+    label.setAttribute('y', (yTickOutside + 16).toFixed(2));
+    label.setAttribute('class','tick-label');
+    label.setAttribute('text-anchor','middle');
+    label.textContent = lon + '°E';
+    axisLonGroup.appendChild(label);
+  });
+
+  // Optional: draw faint grid lines for reference (thin, but still black)
+  // Not requested, so we keep them disabled. If you want them, uncomment below.
+  /*
+  latTicks.forEach(lat=>{
+    const [x0,y] = proj(lonMin, lat);
+    const gline = document.createElementNS('http://www.w3.org/2000/svg','line');
+    gline.setAttribute('x1', px.x);
+    gline.setAttribute('y1', y);
+    gline.setAttribute('x2', px.x + px.w);
+    gline.setAttribute('y2', y);
+    gline.setAttribute('stroke','#000');
+    gline.setAttribute('stroke-width','0.2');
+    gline.setAttribute('opacity','0.15');
+    content.appendChild(gline);
+  });
+  */
+
+  // Accessibility: add title/desc elements already provided via <title>
+
+})();
+</script>
+</body>
+</html>

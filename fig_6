@@ -1,0 +1,95 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import os
+
+# ---- Paths ----
+inv_path = r"C:\Users\study\OneDrive\Desktop\inversion_metrices\delhi_0_inversion_metrics.csv"
+data_folder = r"C:\Users\study\OneDrive\Desktop\csv_data\delhi_00Z_csv_data"
+save_path = r"C:\Users\study\OneDrive\Desktop\figure_6_delhi_0_seasonal.png"
+
+# ---- Helper: Map month to season ----
+def get_season(month):
+    if month in [12, 1, 2]:
+        return "Winter"
+    elif month in [3, 4, 5]:
+        return "Pre-monsoon"
+    elif month in [6, 7, 8, 9]:
+        return "Monsoon"
+    else:
+        return "Post-monsoon"
+
+# ---- 1. Inversion metrics seasonal frequency ----
+inv_df = pd.read_csv(inv_path)
+inv_df["season"] = inv_df["month"].apply(get_season)
+inv_df["year_season"] = inv_df["year"].astype(str) + "_" + inv_df["season"]
+inv_seasonal = inv_df.groupby("year_season")["has_inversion"].apply(lambda x: (x == True).mean() * 100)
+
+# ---- 2. Radiosonde RH seasonal mean ----
+rh_records = []
+for file in os.listdir(data_folder):
+    if file.endswith(".csv"):
+        fpath = os.path.join(data_folder, file)
+        try:
+            df = pd.read_csv(fpath, nrows=5)
+        except Exception:
+            continue
+
+        parts = file.split("_")
+        if len(parts) < 5:
+            continue
+        year, month = int(parts[1]), int(parts[2])
+        season = get_season(month)
+        year_season = f"{year}_{season}"
+
+        if "RELH" in df.columns:
+            df["RELH"] = pd.to_numeric(df["RELH"], errors="coerce")
+            rh = df["RELH"].dropna()
+            if not rh.empty:
+                rh_records.append({"year_season": year_season, "RH": rh.iloc[0]})
+
+rh_df = pd.DataFrame(rh_records)
+rh_seasonal = rh_df.groupby("year_season")["RH"].mean()
+
+# ---- 3. Combine and sort ----
+combined = pd.DataFrame({"InversionFreq": inv_seasonal, "RH": rh_seasonal}).dropna()
+combined = combined.sort_index()
+
+print("\nSeasonal summary (first 10 rows):")
+print(combined.head(10))
+
+# ---- 4. Plot ----
+plt.figure(figsize=(16, 6))  # slightly wider for readability
+
+x_labels = combined.index.tolist()
+x_pos = range(len(x_labels))
+
+ax = plt.gca()
+ax.plot(x_pos, combined["InversionFreq"], label="Inversion Frequency (%)", color="blue", marker="o")
+ax2 = ax.twinx()
+ax2.plot(x_pos, combined["RH"], label="RH (%)", color="green", marker="s")
+
+ax.set_ylabel("Inversion Frequency (%)", color="blue")
+ax2.set_ylabel("Near-surface RH (%)", color="green")
+ax.set_xlabel("Year-Season")
+plt.title("Delhi Morning (00Z): Seasonal Inversion Frequency vs RH")
+
+# ---- Declutter x-axis ----
+ax.set_xticks(x_pos)  # keep all points
+ax.set_xticklabels(x_labels, rotation=45, ha="right", fontsize=8)  # smaller font
+# Show only major ticks every 4th label, but minor ticks for all
+for label in ax.xaxis.get_ticklabels():
+    label.set_visible(False)
+for i, label in enumerate(ax.xaxis.get_ticklabels()):
+    if i % 4 == 0:
+        label.set_visible(True)
+
+# Legends
+lines, labels = ax.get_legend_handles_labels()
+lines2, labels2 = ax2.get_legend_handles_labels()
+ax.legend(lines + lines2, labels + labels2, loc="upper left")
+
+plt.tight_layout()
+plt.savefig(save_path, dpi=300)
+plt.show()
+
+print(f"\nFigure saved to: {save_path}")
